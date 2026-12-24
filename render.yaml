@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: git-diff-viewer
+    runtime: python
+    plan: free
+    buildCommand: ""
+    startCommand: python3 server.py
+    healthCheckPath: /api/health
+    envVars:
+      - key: AUTH_USERNAME
+        sync: false
+      - key: AUTH_PASSWORD
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false

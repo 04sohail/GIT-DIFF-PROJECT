@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Git Diff</title>
+<style>
+  :root {
+    --bg: #141416;
+    --surface: #1c1c1e;
+    --surface-2: #222225;
+    --glass: rgba(28, 28, 30, 0.88);
+    --sidebar: rgba(24, 24, 26, 0.96);
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --text: #f5f5f7;
+    --text-2: #d1d1d6;
+    --muted: #8e8e93;
+    --blue: #0a84ff;
+    --blue-hover: #409cff;
+    --blue-soft: rgba(10, 132, 255, 0.18);
+    --add-bg: rgba(48, 209, 88, 0.12);
+    --add-word: rgba(48, 209, 88, 0.34);
+    --add-gutter: rgba(48, 209, 88, 0.22);
+    --add-fg: #5de37d;
+    --del-bg: rgba(255, 69, 58, 0.12);
+    --del-word: rgba(255, 69, 58, 0.34);
+    --del-gutter: rgba(255, 69, 58, 0.22);
+    --del-fg: #ff6961;
+    --amber: #ffd60a;
+    --amber-bg: rgba(255, 214, 10, 0.14);
+    --purple: #bf5af2;
+    --purple-bg: rgba(191, 90, 242, 0.16);
+    --hunk-bg: rgba(10, 132, 255, 0.11);
+    --hunk-fg: #64b5ff;
+    --empty-cell: #161618;
+    --seg-bg: rgba(118, 118, 128, 0.24);
+    --seg-active: #3a3a3c;
+    --control-bg: #2c2c2e;
+    --control-hover: #363639;
+    --shadow-card: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --shadow-pill: 0 1px 4px rgba(0, 0, 0, 0.45);
+  }
+
+  * { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    background: radial-gradient(circle at 50% 0%, #1e222a 0%, var(--bg) 60%);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .page { display: none; flex: 1; min-height: 0; }
+  .page.active { display: flex; }
+
+  /* Centered Setup Pages (Page 1 & Page 2) */
+  .center-page { align-items: center; justify-content: center; padding: 24px; }
+  .card {
+    width: 100%;
+    max-width: 580px;
+    background: var(--surface);
+    border-radius: 18px;
+    box-shadow: var(--shadow-card);
+    padding: 28px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .card-top { display: flex; align-items: center; justify-content: space-between; }
+  .traffic-lights { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .dot.r { background: #ff5f57; }
+  .dot.y { background: #febc2e; }
+  .dot.g { background: #28c840; }
+
+  .step-badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--control-bg);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .card h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.025em; }
+  .card p.sub { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+
+  .field-group { display: flex; flex-direction: column; gap: 8px; }
+  .field-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .input-row {
+    display: flex;
+    gap: 8px;
+    background: var(--control-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px 5px 4px 12px;
+    align-items: center;
+  }
+  .input-row:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+  .input-row input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-family: "SF Mono", Menlo, ui-monospace, monospace;
+    font-size: 12.5px;
+    outline: none;
+    padding: 6px 0;
+  }
+
+  select {
+    width: 100%;
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 10px 34px 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background-color: var(--control-bg);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    outline: none;
+  }
+  select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+  .branch-grid { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: end; }
+
+  button {
+    padding: 8px 15px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--control-bg);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  button:hover:not(:disabled) { background: var(--control-hover); border-color: var(--border-strong); }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  button.primary { background: var(--blue); border-color: transparent; color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: var(--blue-hover); }
+  button.ghost { background: rgba(255,255,255,0.06); border-color: transparent; }
+  button.ghost:hover:not(:disabled) { background: rgba(255,255,255,0.12); }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .card-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px; }
+  .card-actions .right { margin-left: auto; display: flex; gap: 8px; }
+
+  .recents { display: flex; flex-direction: column; gap: 6px; }
+  .recent-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    font-size: 12.5px;
+    transition: all 0.12s ease;
+  }
+  .recent-item:hover { border-color: var(--blue); background: var(--blue-soft); }
+  .recent-name { font-weight: 600; color: var(--text); }
+  .recent-path { font-family: "SF Mono", Menlo, monospace; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+
+  .error { color: var(--del-fg); font-size: 12.5px; font-weight: 500; min-height: 18px; }
+  .repo-pill-info {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px;
+  }
+  .repo-pill-info .path { font-family: "SF Mono", Menlo, monospace; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Page 3: Workspace */
+  #page3 { flex-direction: column; }
+
+  .ws-header {
+    background: var(--glass);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 18px;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 10;
+  }
+  .crumb { display: flex; align-items: center; gap: 4px; font-size: 13px; min-width: 0; }
+  .crumb-btn {
+    background: transparent; border: none; color: var(--text-2); padding: 4px 8px;
+    border-radius: 6px; font-size: 13px; font-weight: 500; white-space: nowrap;
+  }
+  .crumb-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+  .crumb-btn.repo { color: var(--text); font-weight: 600; }
+  .crumb-sep { color: var(--muted); user-select: none; }
+  .crumb-branch { font-family: "SF Mono", Menlo, monospace; font-size: 12px; color: var(--text-2); }
+  .crumb-branch.head { color: var(--hunk-fg); }
+
+  .spacer { flex: 1; }
+  .ws-stats {
+    display: flex; align-items: center; gap: 14px; font-size: 12px;
+    font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap;
+  }
+  .ws-stats .add { color: var(--add-fg); font-weight: 600; }
+  .ws-stats .del { color: var(--del-fg); font-weight: 600; }
+  .rev-progress { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+  .rev-bar { width: 54px; height: 5px; border-radius: 99px; background: var(--seg-bg); overflow: hidden; }
+  .rev-fill { height: 100%; background: var(--add-fg); width: 0%; transition: width 0.2s ease; }
+
+  .main { display: flex; flex: 1; min-height: 0; }
+
+  aside {
+    width: 330px; min-width: 260px; background: var(--sidebar);
+    border-right: 1px solid var(--border); display: flex; flex-direction: column;
+  }
+  .side-controls { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .side-top-row { display: flex; gap: 6px; align-items: center; }
+  .search-wrap { position: relative; flex: 1; }
+  .search-wrap input {
+    width: 100%; padding: 6px 10px 6px 28px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--control-bg); color: var(--text); font-size: 12.5px; outline: none;
+  }
+  .search-wrap input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+  .search-icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; pointer-events: none; }
+
+  .segmented { display: flex; background: var(--seg-bg); padding: 2px; border-radius: 8px; gap: 2px; }
+  .seg-btn {
+    flex: 1; border: none; box-shadow: none; background: transparent; color: var(--text-2);
+    padding: 4px 9px; font-size: 11.5px; font-weight: 500; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  }
+  .seg-btn:hover { background: transparent; color: var(--text); }
+  .seg-btn.active { background: var(--seg-active); color: var(--text); font-weight: 600; box-shadow: var(--shadow-pill); }
+
+  .file-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .file-item {
+    padding: 7px 9px; border-radius: 8px; cursor: pointer; display: flex; align-items: center;
+    gap: 8px; margin-bottom: 1px; transition: background 0.1s ease;
+  }
+  .file-item:hover { background: rgba(255, 255, 255, 0.05); }
+  .file-item.active { background: var(--blue-soft); }
+  .file-item.reviewed .fname { opacity: 0.55; }
+
+  .rev-chk { accent-color: var(--blue); cursor: pointer; width: 14px; height: 14px; flex-shrink: 0; }
+  .st {
+    font-weight: 700; font-size: 10px; width: 18px; height: 18px; border-radius: 5px;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .st-M { background: var(--amber-bg); color: var(--amber); }
+  .st-A { background: var(--add-bg); color: var(--add-fg); }
+  .st-D { background: var(--del-bg); color: var(--del-fg); }
+  .st-R { background: var(--purple-bg); color: var(--purple); }
+
+  .finfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .fname { font-size: 12.5px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-item.active .fname { font-weight: 600; color: var(--hunk-fg); }
+  .fdir { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fstat { font-size: 11px; font-family: "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; flex-shrink: 0; display: flex; gap: 4px; }
+  .fstat .a { color: var(--add-fg); }
+  .fstat .d { color: var(--del-fg); }
+
+  .folder-hdr {
+    display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 12px;
+    font-weight: 600; color: var(--text-2); cursor: pointer; border-radius: 6px; user-select: none;
+  }
+  .folder-hdr:hover { background: rgba(255,255,255,0.05); }
+  .folder-children { padding-left: 12px; }
+  .folder-children.collapsed { display: none; }
+
+  .commit-item {
+    padding: 9px 10px; border-radius: 8px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05);
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .commit-item:hover { background: rgba(255,255,255,0.05); }
+  .commit-item.active { background: var(--blue-soft); }
+  .commit-subj { font-size: 12.5px; font-weight: 500; color: var(--text); }
+  .commit-meta { font-size: 11px; color: var(--muted); font-family: "SF Mono", Menlo, monospace; }
+
+  .viewer { flex: 1; overflow: auto; display: flex; flex-direction: column; min-width: 0; background: var(--surface); }
+  .viewer-head {
+    position: sticky; top: 0; background: var(--glass);
+    backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px);
+    border-bottom: 1px solid var(--border); padding: 8px 16px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; z-index: 4; flex-wrap: wrap;
+  }
+  .viewer-path { font-family: "SF Mono", Menlo, ui-monospace, monospace; font-size: 12.5px; font-weight: 600; color: var(--text); word-break: break-all; }
+  .viewer-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
+  .stat-inline { font-family: "SF Mono", Menlo, monospace; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; display: flex; gap: 6px; margin-right: 4px; }
+  .stat-inline .a { color: var(--add-fg); }
+  .stat-inline .d { color: var(--del-fg); }
+
+  .stepper { display: inline-flex; background: var(--seg-bg); border-radius: 7px; padding: 2px; gap: 1px; }
+  .stepper button { border: none; background: transparent; padding: 4px 8px; font-size: 11.5px; border-radius: 5px; white-space: nowrap; }
+  .stepper button:hover:not(:disabled) { background: rgba(255,255,255,0.08); }
+  .mini-btn { padding: 5px 9px; font-size: 11.5px; border-radius: 7px; border: none; background: var(--seg-bg); color: var(--text-2); white-space: nowrap; }
+  .mini-btn:hover:not(:disabled) { background: rgba(255,255,255,0.12); color: var(--text); }
+  .mini-btn.active { background: var(--blue-soft); color: var(--hunk-fg); font-weight: 600; }
+  .in-search { width: 130px; padding: 4px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--control-bg); color: var(--text); font-size: 11.5px; outline: none; }
+  .in-search:focus { border-color: var(--blue); }
+
+  .col-heads {
+    position: sticky; top: 45px; z-index: 3; display: grid; grid-template-columns: 1fr 1fr;
+    background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--muted);
+  }
+  .col-heads div { padding: 5px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .col-heads div:first-child { border-right: 1px solid var(--border-strong); }
+
+  table.diff-tbl { width: 100%; border-collapse: collapse; font-family: "SF Mono", Menlo, ui-monospace, monospace; font-size: 12px; line-height: 1.55; table-layout: fixed; }
+  table.diff-tbl td { vertical-align: top; padding: 2px 10px; }
+  table.diff-tbl.wrap td.code { white-space: pre-wrap; word-break: break-word; }
+  table.diff-tbl.nowrap td.code { white-space: pre; overflow-x: auto; }
+
+  td.ln { color: var(--muted); text-align: right; user-select: none; background: var(--surface-2); border-right: 1px solid var(--border); font-size: 11px; font-variant-numeric: tabular-nums; padding: 2px 7px !important; }
+  td.ln.del-ln { background: var(--del-gutter); color: var(--del-fg); }
+  td.ln.add-ln { background: var(--add-gutter); color: var(--add-fg); }
+  td.sign { text-align: center; user-select: none; font-weight: 700; padding: 2px 0 !important; }
+  td.sign.del { background: var(--del-bg); color: var(--del-fg); }
+  td.sign.add { background: var(--add-bg); color: var(--add-fg); }
+  td.mid-border { border-right: 1px solid var(--border-strong); }
+  td.add { background: var(--add-bg); }
+  td.del { background: var(--del-bg); }
+  td.empty-cell { background: var(--empty-cell); }
+  .w-add { background: var(--add-word); border-radius: 3px; }
+  .w-del { background: var(--del-word); border-radius: 3px; }
+  mark.find-hit { background: rgba(255, 214, 10, 0.38); color: #fff; border-radius: 2px; padding: 0 1px; }
+
+  tr.hunk td {
+    background: var(--hunk-bg); color: var(--hunk-fg); padding: 6px 12px;
+    font-size: 11.5px; font-weight: 500; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  }
+  .empty { padding: 72px 24px; text-align: center; color: var(--muted); font-size: 14px; }
+
+  /* VS Code Dark+ Syntax Colors */
+  .tok-kw { color: #c586c0; }
+  .tok-kw2 { color: #569cd6; }
+  .tok-str { color: #ce9178; }
+  .tok-com { color: #6a9955; font-style: italic; }
+  .tok-num { color: #b5cea8; }
+  .tok-fn { color: #dcdcaa; }
+  .tok-prop { color: #9cdcfe; }
+  .tok-type { color: #4ec9b0; }
+  .tok-tag { color: #569cd6; }
+  .tok-pun { color: #808080; }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.28); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 128, 0.45); }
+</style>
+</head>
+<body>
+
+<!-- PAGE 1: Select Repository Folder or Git URL -->
+<section id="page1" class="page center-page active">
+  <div class="card">
+    <div class="card-top">
+      <div class="traffic-lights"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+      <span class="step-badge">Step 1 of 3</span>
+    </div>
+    <div>
+      <h1>Choose a Git Repository</h1>
+      <p class="sub">Enter a local folder path, browse on this machine, or paste an <code>https://</code> Git URL (works on Render too).</p>
+    </div>
+    <div class="field-group">
+      <span class="field-label">Folder Path or Git Clone URL</span>
+      <div class="input-row">
+        <input type="text" id="repoPath" placeholder="/path/to/repo or https://github.com/user/repo.git" />
+        <button id="browseBtn" class="ghost">Browse…</button>
+      </div>
+      <div id="err1" class="error"></div>
+    </div>
+    <div id="recentsWrap" class="field-group" style="display:none;">
+      <span class="field-label">Recent Repositories</span>
+      <div id="recentsList" class="recents"></div>
+    </div>
+    <div class="card-actions">
+      <div class="right">
+        <button id="toStep2Btn" class="primary">Continue &rarr;</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PAGE 2: Select Two Branches -->
+<section id="page2" class="page center-page">
+  <div class="card">
+    <div class="card-top">
+      <div class="traffic-lights"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+      <span class="step-badge">Step 2 of 3</span>
+    </div>
+    <div>
+      <h1>Select Branches to Compare</h1>
+      <p class="sub">Choose the base branch (Left) and target branch or Working Tree (Right).</p>
+    </div>
+    <div class="repo-pill-info">
+      <span>📁</span>
+      <span class="path" id="step2RepoPath"></span>
+    </div>
+    <div class="branch-grid">
+      <div class="field-group">
+        <span class="field-label">Left (Base)</span>
+        <select id="baseSelect"></select>
+      </div>
+      <button id="swapBtn" class="ghost" title="Swap Branches">⇄</button>
+      <div class="field-group">
+        <span class="field-label">Right (Compare)</span>
+        <select id="headSelect"></select>
+      </div>
+    </div>
+    <div id="err2" class="error"></div>
+    <div class="card-actions">
+      <button id="backTo1Btn">&larr; Change Folder</button>
+      <div class="right">
+        <button id="toStep3Btn" class="primary">Compare Branches &rarr;</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PAGE 3: Diff Workspace -->
+<section id="page3" class="page">
+  <div class="ws-header">
+    <div class="traffic-lights"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+    <div class="crumb">
+      <button id="wsBackFolder" class="crumb-btn repo" title="Change Folder">📁 <span id="wsRepoName"></span></button>
+      <span class="crumb-sep">/</span>
+      <button id="wsBackBranch" class="crumb-btn" title="Change Branches">
+        <span class="crumb-branch" id="wsBaseChip"></span>
+        <span style="color:var(--muted); margin: 0 4px;">&rarr;</span>
+        <span class="crumb-branch head" id="wsHeadChip"></span>
+      </button>
+    </div>
+    <span class="spacer"></span>
+    <div class="ws-stats">
+      <span id="sumFiles"></span>
+      <span class="add" id="sumAdd"></span>
+      <span class="del" id="sumDel"></span>
+      <span class="rev-progress" title="Reviewed files">
+        <span id="revText">0/0</span>
+        <span class="rev-bar"><span class="rev-fill" id="revFill"></span></span>
+      </span>
+      <button id="exportBtn" class="mini-btn" title="Export Markdown summary">Export .md</button>
+    </div>
+  </div>
+  <div class="main">
+    <aside>
+      <div class="side-controls">
+        <div class="side-top-row">
+          <div class="segmented" style="flex:1">
+            <button class="seg-btn active" id="tabFilesBtn">Files</button>
+            <button class="seg-btn" id="tabCommitsBtn">Commits</button>
+          </div>
+          <div class="segmented" id="layoutSeg">
+            <button class="seg-btn active" id="flatBtn">Flat</button>
+            <button class="seg-btn" id="treeBtn">Tree</button>
+          </div>
+        </div>
+        <div class="search-wrap" id="searchWrap">
+          <span class="search-icon">⌕</span>
+          <input type="text" id="search" placeholder="Filter files (/)…" />
+        </div>
+        <div class="segmented" id="statusSeg">
+          <button class="seg-btn active" data-filter="ALL">All</button>
+          <button class="seg-btn" data-filter="M">Mod</button>
+          <button class="seg-btn" data-filter="A">Add</button>
+          <button class="seg-btn" data-filter="D">Del</button>
+          <button class="seg-btn" data-filter="R">Ren</button>
+        </div>
+      </div>
+      <div class="file-list" id="fileList"></div>
+    </aside>
+    <section class="viewer" id="viewer">
+      <div class="empty">Select a file on the left to inspect changes.</div>
+    </section>
+  </div>
+</section>
+
+<script>
+let files = [];
+let filteredFiles = [];
+let commits = [];
+let activeFilter = 'ALL';
+let sideTab = 'files'; // 'files' | 'commits'
+let listLayout = 'flat'; // 'flat' | 'tree'
+let searchTerm = '';
+let inFileSearch = '';
+let selectedPath = null;
+let currentRepo = '';
+let currentBase = '';
+let currentHead = '';
+let viewMode = 'sbs';
+let wrapLines = true;
+let fullContext = false;
+let hunkCursor = -1;
+
+const $ = id => document.getElementById(id);
+
+function showPage(n) {
+  ['page1', 'page2', 'page3'].forEach((id, i) => $(id).classList.toggle('active', i + 1 === n));
+}
+
+function setRoute(page, params = {}) {
+  const qs = new URLSearchParams(params).toString();
+  const hash = qs ? `#${page}?${qs}` : `#${page}`;
+  if (location.hash !== hash) history.pushState(null, '', hash);
+}
+
+function parseRoute() {
+  const raw = location.hash.replace(/^#/, '');
+  const [page, qs] = raw.split('?');
+  return { page: page || 'repo', params: new URLSearchParams(qs || '') };
+}
+
+function getRecents() {
+  try { return JSON.parse(localStorage.getItem('gitDiffRecents') || '[]'); } catch { return []; }
+}
+function saveRecent(repo) {
+  const list = [repo, ...getRecents().filter(r => r !== repo)].slice(0, 5);
+  localStorage.setItem('gitDiffRecents', JSON.stringify(list));
+  renderRecents();
+}
+function renderRecents() {
+  const list = getRecents();
+  const wrap = $('recentsWrap'), el = $('recentsList');
+  if (!list.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'flex';
+  el.innerHTML = '';
+  list.forEach(p => {
+    const name = p.split('/').filter(Boolean).pop() || p;
+    const item = document.createElement('div');
+    item.className = 'recent-item';
+    item.innerHTML = `<span class="recent-name">📁 ${esc(name)}</span><span class="recent-path" title="${esc(p)}">${esc(p)}</span>`;
+    item.onclick = () => { $('repoPath').value = p; openRepo(); };
+    el.appendChild(item);
+  });
+}
+
+function revKey() { return `gitDiffRev:${currentRepo}:${currentBase}..${currentHead}`; }
+function getReviewed() {
+  try { return new Set(JSON.parse(localStorage.getItem(revKey()) || '[]')); } catch { return new Set(); }
+}
+function toggleReviewed(path, checked) {
+  const s = getReviewed();
+  if (checked) s.add(path); else s.delete(path);
+  localStorage.setItem(revKey(), JSON.stringify([...s]));
+  updateRevProgress();
+}
+function updateRevProgress() {
+  const s = getReviewed();
+  const count = files.filter(f => s.has(f.path)).length;
+  $('revText').textContent = `${count}/${files.length}`;
+  $('revFill').style.width = files.length ? `${Math.round((count / files.length) * 100)}%` : '0%';
+}
+
+renderRecents();
+const recents = getRecents();
+if (recents.length) $('repoPath').value = recents[0];
+
+$('browseBtn').onclick = async () => {
+  $('err1').textContent = '';
+  const res = await fetch('/api/browse');
+  const data = await res.json();
+  if (data.path) $('repoPath').value = data.path;
+};
+
+$('toStep2Btn').onclick = openRepo;
+$('repoPath').addEventListener('keydown', e => { if (e.key === 'Enter') openRepo(); });
+
+async function openRepo() {
+  $('err1').textContent = '';
+  let repo = $('repoPath').value.trim();
+  if (!repo) { $('err1').textContent = 'Please select a folder or paste a Git URL.'; return; }
+  $('toStep2Btn').disabled = true;
+
+  if (/^https?:\/\//i.test(repo)) {
+    $('toStep2Btn').textContent = 'Cloning…';
+    const cRes = await fetch('/api/clone', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: repo }) });
+    const cData = await cRes.json();
+    $('toStep2Btn').textContent = 'Continue →';
+    if (!cRes.ok) { $('toStep2Btn').disabled = false; $('err1').textContent = cData.error || 'Clone failed.'; return; }
+    repo = cData.path;
+  }
+
+  const res = await fetch('/api/branches?repo=' + encodeURIComponent(repo));
+  const data = await res.json();
+  $('toStep2Btn').disabled = false;
+  if (!res.ok) { $('err1').textContent = data.error || 'Not a valid Git repository.'; return; }
+
+  currentRepo = data.repo;
+  saveRecent(currentRepo);
+  $('step2RepoPath').textContent = currentRepo;
+
+  const baseSel = $('baseSelect'), headSel = $('headSelect');
+  baseSel.innerHTML = ''; headSel.innerHTML = '';
+  data.branches.forEach(b => { baseSel.add(new Option(b, b)); headSel.add(new Option(b, b)); });
+  headSel.add(new Option('Working Tree (Uncommitted)', '__WORKTREE__'));
+  if (data.branches.includes('origin/main')) baseSel.value = 'origin/main';
+  else if (data.branches.includes('main')) baseSel.value = 'main';
+  if (data.branches.includes(data.current)) headSel.value = data.current;
+
+  if (!openRepo._skipPush) setRoute('branches', { repo: currentRepo });
+  showPage(2);
+}
+
+$('backTo1Btn').onclick = () => { setRoute('repo'); showPage(1); };
+$('wsBackFolder').onclick = () => { setRoute('repo'); showPage(1); };
+$('wsBackBranch').onclick = () => { setRoute('branches', { repo: currentRepo }); showPage(2); };
+
+$('swapBtn').onclick = () => {
+  if ($('headSelect').value === '__WORKTREE__') return;
+  const a = $('baseSelect').value;
+  $('baseSelect').value = $('headSelect').value;
+  $('headSelect').value = a;
+};
+
+$('toStep3Btn').onclick = () => compareRefs($('baseSelect').value, $('headSelect').value);
+
+async function compareRefs(base, head) {
+  $('err2').textContent = '';
+  currentBase = base; currentHead = head;
+  if (!currentBase || !currentHead) return;
+  $('toStep3Btn').disabled = true;
+  const res = await fetch(`/api/diff-summary?repo=${encodeURIComponent(currentRepo)}&base=${encodeURIComponent(currentBase)}&head=${encodeURIComponent(currentHead)}`);
+  const data = await res.json();
+  $('toStep3Btn').disabled = false;
+  if (!res.ok) { $('err2').textContent = data.error || 'Failed to compare.'; return; }
+
+  files = data.files;
+  selectedPath = null;
+  sideTab = 'files';
+  activeFilter = 'ALL';
+  searchTerm = '';
+  $('search').value = '';
+  $('tabFilesBtn').classList.add('active');
+  $('tabCommitsBtn').classList.remove('active');
+  $('layoutSeg').style.display = 'flex';
+  $('searchWrap').style.display = 'block';
+  $('statusSeg').style.display = 'flex';
+  document.querySelectorAll('.seg-btn[data-filter]').forEach(b => b.classList.toggle('active', b.dataset.filter === 'ALL'));
+
+  $('wsRepoName').textContent = currentRepo.split('/').filter(Boolean).pop() || currentRepo;
+  $('wsBaseChip').textContent = currentBase;
+  $('wsHeadChip').textContent = currentHead === '__WORKTREE__' ? 'Working Tree' : currentHead;
+
+  updateSummary();
+  updateRevProgress();
+  if (!compareRefs._skipPush) setRoute('diff', { repo: currentRepo, base: currentBase, head: currentHead });
+  showPage(3);
+  renderSidebar();
+}
+
+function updateSummary() {
+  const totalAdd = files.reduce((s, f) => s + f.add, 0);
+  const totalDel = files.reduce((s, f) => s + f.del, 0);
+  $('sumFiles').textContent = `${files.length} files`;
+  $('sumAdd').textContent = `+${totalAdd}`;
+  $('sumDel').textContent = `-${totalDel}`;
+}
+
+$('tabFilesBtn').onclick = () => {
+  sideTab = 'files';
+  $('tabFilesBtn').classList.add('active'); $('tabCommitsBtn').classList.remove('active');
+  $('layoutSeg').style.display = 'flex'; $('searchWrap').style.display = 'block'; $('statusSeg').style.display = 'flex';
+  renderSidebar();
+};
+$('tabCommitsBtn').onclick = async () => {
+  sideTab = 'commits';
+  $('tabCommitsBtn').classList.add('active'); $('tabFilesBtn').classList.remove('active');
+  $('layoutSeg').style.display = 'none'; $('searchWrap').style.display = 'none'; $('statusSeg').style.display = 'none';
+  if (currentHead === '__WORKTREE__') { $('fileList').innerHTML = '<div class="empty">No commit log for Working Tree.</div>'; return; }
+  $('fileList').innerHTML = '<div class="empty">Loading commits…</div>';
+  const res = await fetch(`/api/commits?repo=${encodeURIComponent(currentRepo)}&base=${encodeURIComponent(currentBase)}&head=${encodeURIComponent(currentHead)}`);
+  const data = await res.json();
+  commits = data.commits || [];
+  renderCommits();
+};
+
+$('flatBtn').onclick = () => { listLayout = 'flat'; $('flatBtn').classList.add('active'); $('treeBtn').classList.remove('active'); renderSidebar(); };
+$('treeBtn').onclick = () => { listLayout = 'tree'; $('treeBtn').classList.add('active'); $('flatBtn').classList.remove('active'); renderSidebar(); };
+
+document.querySelectorAll('.seg-btn[data-filter]').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.seg-btn[data-filter]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeFilter = btn.dataset.filter;
+    renderSidebar();
+  };
+});
+
+$('search').addEventListener('input', e => { searchTerm = e.target.value.toLowerCase(); renderSidebar(); });
+
+function splitPath(p) {
+  const idx = p.lastIndexOf('/');
+  return idx === -1 ? { name: p, dir: '' } : { name: p.slice(idx + 1), dir: p.slice(0, idx) };
+}
+
+function makeFileRow(f, reviewedSet, showDir) {
+  const { name, dir } = splitPath(f.path);
+  const isRev = reviewedSet.has(f.path);
+  const div = document.createElement('div');
+  div.className = 'file-item' + (f.path === selectedPath ? ' active' : '') + (isRev ? ' reviewed' : '');
+  div.dataset.path = f.path;
+  div.innerHTML = `
+    <input type="checkbox" class="rev-chk" ${isRev ? 'checked' : ''} title="Mark reviewed" />
+    <span class="st st-${f.status}">${f.status}</span>
+    <div class="finfo">
+      <div class="fname" title="${esc(f.path)}">${esc(name)}</div>
+      ${showDir && dir ? `<div class="fdir" title="${esc(dir)}">${esc(dir)}</div>` : ''}
+    </div>
+    <div class="fstat"><span class="a">+${f.add}</span><span class="d">-${f.del}</span></div>`;
+  div.querySelector('.rev-chk').onclick = e => {
+    e.stopPropagation();
+    toggleReviewed(f.path, e.target.checked);
+    div.classList.toggle('reviewed', e.target.checked);
+  };
+  div.onclick = () => selectFile(f);
+  return div;
+}
+
+function renderSidebar() {
+  if (sideTab !== 'files') return;
+  const listEl = $('fileList');
+  const revSet = getReviewed();
+  filteredFiles = files.filter(f => (activeFilter === 'ALL' || f.status === activeFilter) && f.path.toLowerCase().includes(searchTerm));
+  listEl.innerHTML = '';
+  if (!filteredFiles.length) {
+    listEl.innerHTML = '<div class="empty">No matching files.</div>';
+    $('viewer').innerHTML = '<div class="empty">No files match your filter.</div>';
+    return;
+  }
+
+  if (listLayout === 'flat') {
+    filteredFiles.forEach(f => listEl.appendChild(makeFileRow(f, revSet, true)));
+  } else {
+    const groups = new Map();
+    filteredFiles.forEach(f => {
+      const { dir } = splitPath(f.path);
+      const key = dir || '(root)';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(f);
+    });
+    for (const [dir, items] of groups.entries()) {
+      const hdr = document.createElement('div');
+      hdr.className = 'folder-hdr';
+      hdr.innerHTML = `<span>▾</span><span>📁 ${esc(dir)}</span><span style="color:var(--muted);margin-left:auto;font-size:11px">${items.length}</span>`;
+      const children = document.createElement('div');
+      children.className = 'folder-children';
+      items.forEach(f => children.appendChild(makeFileRow(f, revSet, false)));
+      hdr.onclick = () => {
+        const c = children.classList.toggle('collapsed');
+        hdr.firstElementChild.textContent = c ? '▸' : '▾';
+      };
+      listEl.appendChild(hdr);
+      listEl.appendChild(children);
+    }
+  }
+  if (!selectedPath && filteredFiles.length) selectFile(filteredFiles[0]);
+}
+
+function renderCommits() {
+  const listEl = $('fileList');
+  listEl.innerHTML = '';
+  if (!commits.length) { listEl.innerHTML = '<div class="empty">No commits between these branches.</div>'; return; }
+  commits.forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'commit-item';
+    div.innerHTML = `<div class="commit-subj">${esc(c.subject)}</div><div class="commit-meta">${esc(c.short)} · ${esc(c.author)} · ${esc(c.date)}</div>`;
+    div.onclick = () => compareRefs(`${c.hash}~1`, c.hash);
+    listEl.appendChild(div);
+  });
+}
+
+$('exportBtn').onclick = () => {
+  const lines = [`# Diff: ${currentBase} → ${currentHead}`, `Repository: \`${currentRepo}\``, `Total files: ${files.length}`, '', '| Status | File | + | - |', '|---|---|---|---|'];
+  files.forEach(f => lines.push(`| ${f.status} | \`${f.path}\` | +${f.add} | -${f.del} |`));
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `diff-${currentBase.replace(/\//g,'_')}-to-${currentHead.replace(/\//g,'_')}.md`;
+  a.click();
+};
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const KW_CONTROL = new Set([
+  'import','from','export','default','return','if','elif','else','for','while','do','break','continue',
+  'switch','case','try','catch','except','finally','throw','raise','yield','await','with','as','pass','in','of'
+]);
+const KW_DECL = new Set([
+  'const','let','var','function','class','def','async','new','this','self','super','typeof','instanceof',
+  'true','false','null','undefined','None','True','False','and','or','not','is','lambda','CREATE','TABLE',
+  'ALTER','ADD','COLUMN','SELECT','FROM','WHERE','INSERT','INTO','UPDATE','DELETE','IF','NOT','EXISTS',
+  'PRIMARY','KEY','REFERENCES','ON','DEFAULT','NULL','CHECK','INDEX','DROP','TRIGGER'
+]);
+function getExt(path) { const m = /\.([a-z0-9]+)$/i.exec(path || ''); return m ? m[1].toLowerCase() : ''; }
+
+function applyFindHighlight(htmlStr) {
+  if (!inFileSearch) return htmlStr;
+  const q = inFileSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(${q})`, 'gi');
+  return htmlStr.replace(/(<[^>]+>)|([^<]+)/g, (_, tag, txt) => tag || txt.replace(re, '<mark class="find-hit">$1</mark>'));
+}
+
+function highlightCode(line, ext) {
+  if (!line) return '';
+  const isHashCom = ['py','sh','bash','yml','yaml','toml','env','dockerfile','gitignore','dockerignore'].includes(ext);
+  const isSql = ext === 'sql';
+  const isMarkup = ['html','htm','xml','svg','jsx','tsx'].includes(ext);
+  const isCss = ['css','scss'].includes(ext);
+  let out = '', i = 0, n = line.length;
+  while (i < n) {
+    const ch = line[i];
+    if ((isHashCom && ch === '#') || (!isHashCom && !isSql && ch === '/' && line[i + 1] === '/') || (isSql && ch === '-' && line[i + 1] === '-')) {
+      out += `<span class="tok-com">${esc(line.slice(i))}</span>`; break;
+    }
+    if (ch === '/' && line[i + 1] === '*') {
+      const end = line.indexOf('*/', i + 2);
+      const slice = end === -1 ? line.slice(i) : line.slice(i, end + 2);
+      out += `<span class="tok-com">${esc(slice)}</span>`; i += slice.length; continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const triple = line.slice(i, i + 3) === ch.repeat(3), q = triple ? ch.repeat(3) : ch;
+      let j = i + q.length;
+      while (j < n) {
+        if (!triple && line[j] === '\\') { j += 2; continue; }
+        if (line.startsWith(q, j)) { j += q.length; break; }
+        j++;
+      }
+      const str = line.slice(i, j), rest = line.slice(j).trimStart();
+      out += `<span class="${(ext === 'json' && rest.startsWith(':')) ? 'tok-prop' : 'tok-str'}">${esc(str)}</span>`;
+      i = j; continue;
+    }
+    if (isMarkup && ch === '<') {
+      const m = /^<\/?[A-Za-z_][\w.-]*/.exec(line.slice(i));
+      if (m) {
+        const tag = m[0], isComp = /^<\/?[A-Z]/.test(tag);
+        out += `<span class="tok-pun">${esc(tag.startsWith('</') ? '</' : '<')}</span><span class="${isComp ? 'tok-type' : 'tok-tag'}">${esc(tag.replace(/^<\/?/, ''))}</span>`;
+        i += tag.length; continue;
+      }
+    }
+    if (/\d/.test(ch) && (i === 0 || !/[\w$]/.test(line[i - 1]))) {
+      const m = /^(0x[0-9a-fA-F]+|\d+(\.\d+)?(px|rem|em|%|vh|vw|ms|s)?)/.exec(line.slice(i));
+      if (m) { out += `<span class="tok-num">${esc(m[0])}</span>`; i += m[0].length; continue; }
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      const m = /^[A-Za-z_$][\w$-]*/.exec(line.slice(i)), word = m[0], after = line.slice(i + word.length);
+      if (KW_CONTROL.has(word)) out += `<span class="tok-kw">${esc(word)}</span>`;
+      else if (KW_DECL.has(word)) out += `<span class="tok-kw2">${esc(word)}</span>`;
+      else if (/^\s*\(/.test(after)) out += `<span class="tok-fn">${esc(word)}</span>`;
+      else if (isCss && /^\s*:/.test(after)) out += `<span class="tok-prop">${esc(word)}</span>`;
+      else if (/^[A-Z][A-Za-z0-9_]*$/.test(word) && word.length > 1) out += `<span class="tok-type">${esc(word)}</span>`;
+      else out += esc(word);
+      i += word.length; continue;
+    }
+    out += esc(ch); i++;
+  }
+  return applyFindHighlight(out);
+}
+
+function inlinePairHtml(oldTxt, newTxt, ext) {
+  let p = 0;
+  const minL = Math.min(oldTxt.length, newTxt.length);
+  while (p < minL && oldTxt[p] === newTxt[p]) p++;
+  let s = 0;
+  while (s < (minL - p) && oldTxt[oldTxt.length - 1 - s] === newTxt[newTxt.length - 1 - s]) s++;
+  const wrapDiff = (txt, cls) => {
+    if (p + s >= txt.length) return highlightCode(txt, ext);
+    const pre = txt.slice(0, p), mid = txt.slice(p, txt.length - s), suf = txt.slice(txt.length - s);
+    return highlightCode(pre, ext) + `<span class="${cls}">${highlightCode(mid, ext)}</span>` + highlightCode(suf, ext);
+  };
+  return { left: wrapDiff(oldTxt, 'w-del'), right: wrapDiff(newTxt, 'w-add') };
+}
+
+async function selectFile(f) {
+  selectedPath = f.path;
+  setRoute('diff', { repo: currentRepo, base: currentBase, head: currentHead, file: f.path });
+  hunkCursor = -1;
+  document.querySelectorAll('.file-item').forEach(el => el.classList.toggle('active', el.dataset.path === f.path));
+  const viewer = $('viewer');
+  viewer.scrollTop = 0;
+  if (f.binary) { renderViewer(f, ''); return; }
+  viewer.innerHTML = '<div class="empty">Loading diff…</div>';
+  const ctx = fullContext ? 'full' : '5';
+  const res = await fetch(`/api/file-diff?repo=${encodeURIComponent(currentRepo)}&base=${encodeURIComponent(currentBase)}&head=${encodeURIComponent(currentHead)}&path=${encodeURIComponent(f.path)}&context=${ctx}`);
+  const data = await res.json();
+  renderViewer(f, res.ok && data.diff ? data.diff : '');
+}
+
+function jumpHunk(dir) {
+  const hunks = [...document.querySelectorAll('tr.hunk')];
+  if (!hunks.length) return;
+  hunkCursor = Math.max(0, Math.min(hunks.length - 1, hunkCursor + dir));
+  hunks[hunkCursor].scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function renderViewer(f, diffText) {
+  const viewer = $('viewer');
+  const idx = filteredFiles.findIndex(x => x.path === f.path);
+  const title = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
+  const fullFsPath = `${currentRepo.replace(/\/$/, '')}/${f.path}`;
+
+  const header = `
+    <div class="viewer-head">
+      <span class="viewer-path">${esc(title)}</span>
+      <div class="viewer-actions">
+        <span class="stat-inline"><span class="a">+${f.add}</span><span class="d">-${f.del}</span></span>
+        <input class="in-search" id="inFileFind" placeholder="Find in file…" value="${esc(inFileSearch)}" />
+        <div class="stepper">
+          <button id="prevFileBtn" ${idx <= 0 ? 'disabled' : ''} title="Prev File (K)">‹ Prev</button>
+          <button id="nextFileBtn" ${idx === -1 || idx >= filteredFiles.length - 1 ? 'disabled' : ''} title="Next File (J)">Next ›</button>
+        </div>
+        <div class="segmented">
+          <button class="seg-btn ${viewMode === 'sbs' ? 'active' : ''}" id="sbsBtn">Side-by-Side</button>
+          <button class="seg-btn ${viewMode === 'unified' ? 'active' : ''}" id="uniBtn">Unified</button>
+        </div>
+      </div>
+    </div>`;
+
+  if (f.binary) {
+    viewer.innerHTML = header + '<div class="empty">Binary file changed.</div>';
+  } else if (!diffText) {
+    viewer.innerHTML = header + '<div class="empty">No textual diff available.</div>';
+  } else if (viewMode === 'sbs') {
+    const colHeads = `<div class="col-heads"><div>Left · ${esc(currentBase)}</div><div>Right · ${esc(currentHead === '__WORKTREE__' ? 'Working Tree' : currentHead)}</div></div>`;
+    viewer.innerHTML = header + colHeads + renderSideBySide(diffText, getExt(f.path));
+  } else {
+    viewer.innerHTML = header + renderUnified(diffText, getExt(f.path));
+  }
+
+  $('prevFileBtn')?.addEventListener('click', () => { if (idx > 0) selectFile(filteredFiles[idx - 1]); });
+  $('nextFileBtn')?.addEventListener('click', () => { if (idx < filteredFiles.length - 1) selectFile(filteredFiles[idx + 1]); });
+  $('sbsBtn').onclick = () => { viewMode = 'sbs'; renderViewer(f, diffText); };
+  $('uniBtn').onclick = () => { viewMode = 'unified'; renderViewer(f, diffText); };
+  $('inFileFind').addEventListener('input', e => {
+    const pos = e.target.selectionStart;
+    inFileSearch = e.target.value;
+    renderViewer(f, diffText);
+    const el = $('inFileFind');
+    el.focus();
+    el.setSelectionRange(pos, pos);
+  });
+}
+
+function renderSideBySide(diffText, ext) {
+  const lines = diffText.split('\n');
+  let rows = '', leftLn = 0, rightLn = 0, dels = [], adds = [];
+  function flushPairs() {
+    const n = Math.max(dels.length, adds.length);
+    for (let i = 0; i < n; i++) {
+      const d = dels[i], a = adds[i];
+      let lHtml = d ? highlightCode(d.txt, ext) : '';
+      let rHtml = a ? highlightCode(a.txt, ext) : '';
+      if (d && a) {
+        const paired = inlinePairHtml(d.txt, a.txt, ext);
+        lHtml = paired.left; rHtml = paired.right;
+      }
+      rows += `<tr>
+        <td class="ln ${d ? 'del-ln' : ''}">${d ? d.ln : ''}</td>
+        <td class="sign ${d ? 'del' : 'empty-cell'}">${d ? '−' : ''}</td>
+        <td class="code mid-border ${d ? 'del' : 'empty-cell'}">${lHtml}</td>
+        <td class="ln ${a ? 'add-ln' : ''}">${a ? a.ln : ''}</td>
+        <td class="sign ${a ? 'add' : 'empty-cell'}">${a ? '+' : ''}</td>
+        <td class="code ${a ? 'add' : 'empty-cell'}">${rHtml}</td>
+      </tr>`;
+    }
+    dels = []; adds = [];
+  }
+  for (const line of lines) {
+    if (line.startsWith('diff ') || line.startsWith('index ') || line.startsWith('---') || line.startsWith('+++') || line.startsWith('new file') || line.startsWith('deleted file')) continue;
+    if (line.startsWith('@@')) {
+      flushPairs();
+      const m = /@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      if (m) { leftLn = parseInt(m[1], 10); rightLn = parseInt(m[2], 10); }
+      rows += `<tr class="hunk"><td colspan="6">${esc(line)}</td></tr>`;
+      continue;
+    }
+    if (line.startsWith('-')) dels.push({ ln: leftLn++, txt: line.slice(1) });
+    else if (line.startsWith('+')) adds.push({ ln: rightLn++, txt: line.slice(1) });
+    else if (line.startsWith(' ')) {
+      flushPairs();
+      const txt = highlightCode(line.slice(1), ext);
+      rows += `<tr><td class="ln">${leftLn++}</td><td class="sign"></td><td class="code mid-border">${txt}</td><td class="ln">${rightLn++}</td><td class="sign"></td><td class="code">${txt}</td></tr>`;
+    }
+  }
+  flushPairs();
+  return `<table class="diff-tbl ${wrapLines ? 'wrap' : 'nowrap'}"><colgroup><col style="width:46px"><col style="width:18px"><col><col style="width:46px"><col style="width:18px"><col></colgroup><tbody>${rows}</tbody></table>`;
+}
+
+function renderUnified(diffText, ext) {
+  const lines = diffText.split('\n');
+  let rows = '', leftLn = 0, rightLn = 0;
+  for (const line of lines) {
+    if (line.startsWith('diff ') || line.startsWith('index ') || line.startsWith('---') || line.startsWith('+++') || line.startsWith('new file') || line.startsWith('deleted file')) continue;
+    if (line.startsWith('@@')) {
+      const m = /@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      if (m) { leftLn = parseInt(m[1], 10); rightLn = parseInt(m[2], 10); }
+      rows += `<tr class="hunk"><td colspan="4">${esc(line)}</td></tr>`;
+    } else if (line.startsWith('-')) {
+      rows += `<tr><td class="ln del-ln">${leftLn++}</td><td class="ln del-ln"></td><td class="sign del">−</td><td class="code del">${highlightCode(line.slice(1), ext)}</td></tr>`;
+    } else if (line.startsWith('+')) {
+      rows += `<tr><td class="ln add-ln"></td><td class="ln add-ln">${rightLn++}</td><td class="sign add">+</td><td class="code add">${highlightCode(line.slice(1), ext)}</td></tr>`;
+    } else if (line.startsWith(' ')) {
+      rows += `<tr><td class="ln">${leftLn++}</td><td class="ln">${rightLn++}</td><td class="sign"></td><td class="code">${highlightCode(line.slice(1), ext)}</td></tr>`;
+    }
+  }
+  return `<table class="diff-tbl ${wrapLines ? 'wrap' : 'nowrap'}"><colgroup><col style="width:46px"><col style="width:46px"><col style="width:18px"><col></colgroup><tbody>${rows}</tbody></table>`;
+}
+
+document.addEventListener('keydown', e => {
+  if (!$('page3').classList.contains('active')) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+  if (e.key === '/') { e.preventDefault(); $('search').focus(); }
+  else if (e.key === 'j' || e.key === 'J') $('nextFileBtn')?.click();
+  else if (e.key === 'k' || e.key === 'K') $('prevFileBtn')?.click();
+  else if (e.key === 'n' || e.key === 'N') jumpHunk(1);
+  else if (e.key === 'p' || e.key === 'P') jumpHunk(-1);
+  else if (e.key === 'v' || e.key === 'V') { viewMode = viewMode === 'sbs' ? 'unified' : 'sbs'; $('sbsBtn')?.click(); }
+});
+
+async function restoreFromRoute() {
+  const { page, params } = parseRoute();
+  const repo = params.get('repo');
+  if (page === 'branches' && repo) {
+    $('repoPath').value = repo;
+    openRepo._skipPush = true;
+    await openRepo();
+    openRepo._skipPush = false;
+  } else if (page === 'diff' && repo && params.get('base') && params.get('head')) {
+    $('repoPath').value = repo;
+    openRepo._skipPush = true;
+    await openRepo();
+    openRepo._skipPush = false;
+    const base = params.get('base'), head = params.get('head'), wantFile = params.get('file');
+    $('baseSelect').value = base;
+    $('headSelect').value = head;
+    compareRefs._skipPush = true;
+    await compareRefs(base, head);
+    compareRefs._skipPush = false;
+    if (wantFile) {
+      const match = files.find(x => x.path === wantFile);
+      if (match) selectFile(match);
+    }
+  } else {
+    showPage(1);
+  }
+}
+
+window.addEventListener('popstate', restoreFromRoute);
+restoreFromRoute();
+</script>
+</body>
+</html>
