@@ -130,7 +130,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
 
         if parsed.path == "/api/health":
-            return self.send_json({"ok": True})
+            return self.send_json({"ok": True, "canBrowse": bool(shutil.which("zenity"))})
 
         if parsed.path == "/api/browse":
             return self.send_json({"path": pick_folder()})

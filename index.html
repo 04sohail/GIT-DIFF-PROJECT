@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Git Diff</title>
+<link rel="icon" href="data:," />
 <style>
   :root {
     --bg: #141416;
@@ -566,11 +567,16 @@ renderRecents();
 const recents = getRecents();
 if (recents.length) $('repoPath').value = recents[0];
 
+fetch('/api/health').then(r => r.json()).then(d => {
+  if (!d.canBrowse) $('browseBtn').style.display = 'none';
+}).catch(() => {});
+
 $('browseBtn').onclick = async () => {
   $('err1').textContent = '';
   const res = await fetch('/api/browse');
   const data = await res.json();
   if (data.path) $('repoPath').value = data.path;
+  else $('err1').textContent = 'Folder picker is only available locally. Paste an https:// Git URL instead.';
 };
 
 $('toStep2Btn').onclick = openRepo;
