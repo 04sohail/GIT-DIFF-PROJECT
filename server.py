@@ -130,7 +130,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
 
         if parsed.path == "/api/health":
-            return self.send_json({"ok": True, "canBrowse": bool(shutil.which("zenity"))})
+            return self.send_json({"ok": True, "canBrowse": True})
+
+        if parsed.path == "/api/ls":
+            raw = qs.get("path", [""])[0].strip()
+            default_root = Path("/home/linux/Desktop") if Path("/home/linux/Desktop").is_dir() else Path.home()
+            target = Path(raw) if raw else default_root
+            if not target.is_dir():
+                target = default_root
+            dirs = []
+            try:
+                for entry in sorted(target.iterdir(), key=lambda p: p.name.lower()):
+                    if entry.is_dir() and not entry.name.startswith("."):
+                        dirs.append({
+                            "name": entry.name,
+                            "path": str(entry),
+                            "isGit": (entry / ".git").exists(),
+                        })
+            except PermissionError:
+                pass
+            parent = str(target.parent) if target.parent != target else ""
+            return self.send_json({"current": str(target), "parent": parent, "dirs": dirs})
 
         if parsed.path == "/api/browse":
             return self.send_json({"path": pick_folder()})
